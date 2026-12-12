@@ -1,12 +1,20 @@
 -- Standalone LocalScript for StarterPlayerScripts in a Tower test place.
 -- Set boolean attribute TowerDiagnostics=true on the Tower HUD ScreenGui
 -- in StarterGui. Mark only game-owned HUDs without chat or private text.
--- In a published test place set TESTER_ID to your numeric Roblox user ID.
--- Use Report to select the JSON, Ctrl+C to copy, then Close to resume viewing.
-local TESTER_ID = 0
+-- Published test setup: add Number attributes TestPlaceId and TesterUserId
+-- to THIS LocalScript, then publish to the named test place. Use the place
+-- ID (not the universe ID) and the tester's numeric Roblox account ID.
+-- Studio playtests work without these attributes. This filter controls
+-- display only; keep access to the test place restricted in Roblox.
+-- Click Tower report, press Ctrl+A then Ctrl+C, and close the preview.
+-- Copy before teleporting or leaving; history exists only in this session.
 local player = game:GetService("Players").LocalPlayer
-if not game:GetService("RunService"):IsStudio() and
-    (TESTER_ID <= 0 or player.UserId ~= TESTER_ID) then return end
+if not game:GetService("RunService"):IsStudio() then
+    local place = script:GetAttribute("TestPlaceId")
+    local tester = script:GetAttribute("TesterUserId")
+    if type(place) ~= "number" or place <= 0 or place ~= game.PlaceId then return end
+    if type(tester) ~= "number" or tester <= 0 or tester ~= player.UserId then return end
+end
 
 local gui = player:WaitForChild("PlayerGui")
 local http = game:GetService("HttpService")
@@ -36,7 +44,7 @@ local box = Instance.new("TextBox")
 box.Size = UDim2.new(0.8, 0, 0, 72)
 box.Position = UDim2.new(0.1, 0, 0, 46)
 box.ClearTextOnFocus = false
-box.TextEditable = false
+box.TextEditable = true -- editable copy only; reopening regenerates it from history
 box.ClipsDescendants = true
 box.Visible = false
 box.Parent = panel
