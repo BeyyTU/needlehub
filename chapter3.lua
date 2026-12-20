@@ -1089,18 +1089,19 @@ do
             and LocalPlayer:GetAttribute("NeedleRoundComplete")~=true
     end
     local function trace(kind,details)
-        if kind=="HANDIN_READY" or kind=="HANDIN_CONFIRMED"
+        if kind=="HANDIN_READY" or kind=="HANDIN_RESET"
             or kind=="HANDIN_SERVER_COMPLETE" or kind=="HANDIN_SERVER_EVENT" then
             print("[BeyyHub CH3 "..kind.."] "..tostring(details))
         end
     end
     local function reset(reason)
         if handin.firstAt>0 then
-            trace("HANDIN_CONFIRMED",string.format(
+            trace("HANDIN_RESET",string.format(
                 "%s elapsed=%.3fs requests=%d corrections=%d",
                 reason,os.clock()-handin.firstAt,handin.requests,handin.corrections))
         end
         handin.ownedAt=0
+        handin.manual=false
         handin.firstAt=0
         handin.lastAt=-math.huge
         handin.nextAt=0
@@ -1115,6 +1116,19 @@ do
     end
     local function attempt(source)
         if not valid() or needlePickupActive then return end
+        -- A local send cannot establish that the round completed.
+        if handin.manual then return end
+        if handin.requests>=8 and os.clock()-handin.lastAt<1 then return end
+        if handin.firstAt>0 and (handin.requests>=8 or os.clock()-handin.firstAt>=3) then
+            handin.manual=true
+            local message="Hand-in unconfirmed. Click the Farmer manually."
+            warn("[BeyyHub] "..message)
+            trace("HANDIN_WAIT",message)
+            pcall(function()
+                game:GetService("StarterGui"):SetCore("SendNotification",{Title="BeyyHub",Text=message,Duration=8})
+            end)
+            return
+        end
         local t=os.clock()
         if handin.ownedAt==0 then
             handin.ownedAt=t

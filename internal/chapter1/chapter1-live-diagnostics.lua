@@ -104,7 +104,7 @@ return function(options)
         elseif kind=="NEEDLE_RESULT" then
             needleResultAt=now
         elseif kind=="HANDIN_REQUEST" then
-            handinAttempts+=1;handinLastAt=now
+            handinAttempts=tonumber(msg:match("attempt=(%d+)")) or (handinAttempts+1);handinLastAt=now
         end
         if kind=="ROUND_RESULTS" and finalizeRound and not roundFinalized then
             task.defer(finalizeRound,"native results controller")
@@ -116,7 +116,7 @@ return function(options)
             UPGRADE_REQUEST=true,UPGRADE_CONFIRMED=true,
             SKIP_SEEN=true,SKIP_ATTEMPT=true,NEEDLE_RESULT=true,
             HANDIN_READY=true,HANDIN_POSITION=true,HANDIN_REQUEST=true,
-            HANDIN_CONFIRMED=true,HANDIN_WAIT=true,
+            HANDIN_RESET=true,HANDIN_WAIT=true,
             TELEPORT=true,EXPORT=true,STOP=true,
             ERROR=true,START=true
         }

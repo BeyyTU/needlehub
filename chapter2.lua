@@ -1584,6 +1584,7 @@ do
         releaseSharedVacuum()
     end)
     local handInBusy = false
+    local manualKeyReturn = false
     local lastHandInWarning = -math.huge
     local function handInWarning(message)
         if os.clock() - lastHandInWarning >= 5 then
@@ -1604,6 +1605,7 @@ do
             return predicate()
         end
         local function handIn()
+            if manualKeyReturn then return false end
             if BEYY_CHAPTER~="Chapter2" or handInBusy or needleBusy or hubUnloaded
                 or not handInRequested() or keyInteractionBlocked()
                 or LocalPlayer:GetAttribute("NeedleOwned")~=true then return false end
@@ -1750,10 +1752,14 @@ do
                     :format(os.clock()-started,requests,corrections))
             else
                 if not ok then warn("[BeyyHub CH2 HandIn] "..tostring(err)) end
-                handInWarning("No server confirmation; sent "..requests..
+                if requests>0 and LocalPlayer:GetAttribute("NeedleOwned")==true then
+                manualKeyReturn=true
+                warn("[BeyyHub] Key return unconfirmed. Use the normal key interaction.")
+            end
+            handInWarning("No server confirmation; sent "..requests..
                     " requests, payload="..tostring(lastPayload)..
                     ", owned="..tostring(LocalPlayer:GetAttribute("NeedleOwned"))..
-                    ". Existing key worker will retry if still owned.")
+                    ". Check the key manually.")
             end
             return complete
         end
@@ -1797,7 +1803,8 @@ do
     task.spawn(function()
         while not hubUnloaded do
             task.wait(BEYY_CHAPTER=="Chapter2" and 0.01 or (handInRequested() and 0.12 or 0.5))
-            if needleFolder and handInRequested()
+            if LocalPlayer:GetAttribute("NeedleOwned")~=true then manualKeyReturn=false end
+            if needleFolder and not manualKeyReturn and handInRequested()
                 and not needleBusy and not handInBusy
                 and LocalPlayer:GetAttribute("NeedleOwned")==true then
                 if keyInteractionBlocked() then

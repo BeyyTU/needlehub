@@ -3521,7 +3521,7 @@ do
     end
     local function resetHandIn(reason)
         if handin.firstRequestAt>0 then
-            trace("complete",{
+            trace("ownershipReset",{
                 reason=reason,requests=handin.requests,
                 corrections=handin.corrections,
                 elapsed=os.clock()-handin.firstRequestAt,
@@ -3529,6 +3529,7 @@ do
             })
         end
         handin.ownedAt=0
+        handin.manual=false
         handin.firstRequestAt=0
         handin.lastRequestAt=-math.huge
         handin.nextRequestAt=0
@@ -3591,6 +3592,19 @@ do
     end
     local function attemptHandIn(source)
         if not canHandIn() or needleWorking then return end
+        -- A local send cannot establish that the round completed.
+        if handin.manual then return end
+        if handin.requests>=8 and os.clock()-handin.lastRequestAt<1 then return end
+        if handin.firstRequestAt>0 and (handin.requests>=8 or os.clock()-handin.firstRequestAt>=3) then
+            handin.manual=true
+            local message="Hand-in unconfirmed. Click the Farmer manually."
+            warn("[BeyyHub] "..message)
+            pcall(function() needleStatus:SetDesc(message) end)
+            pcall(function()
+                game:GetService("StarterGui"):SetCore("SendNotification",{Title="BeyyHub",Text=message,Duration=8})
+            end)
+            return
+        end
         local now=os.clock()
         if handin.ownedAt==0 then
             handin.ownedAt=now

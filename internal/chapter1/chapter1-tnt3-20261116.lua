@@ -1209,7 +1209,7 @@ local function createAutoUpgradeRuntime(options)
         end
         idle=false
         -- Reserve before sending: replication may confirm the purchase immediately.
-        pending={Name=target.Name,Flag=target.Flag,Level=target.Level,Started=os.clock(),Until=os.clock()+0.05}
+        pending={Name=target.Name,Flag=target.Flag,Level=target.Level,Cost=target.Cost,Started=os.clock(),Until=os.clock()+0.05}
         remote:FireServer(target.Name)
         if options.OnRequested then options.OnRequested(pending) end
         status(string.format("Requested %s L%d ($%.2f); awaiting confirmation",target.Name,target.Level+1,target.Cost))
@@ -1328,18 +1328,25 @@ local function tryBuyTrack(trackName)
 end
 
 local function tryBuyPermanent(id)
+    if permanentPurchaseAttempts["invalid:"..id] then return end
+    local function pause(field)
+        permanentPurchaseAttempts["invalid:"..id]=true
+        warn("[BeyyHub] Permanent upgrade "..id.." paused for this session. Invalid "..field..". Please use the game shop.")
+    end
     if Unloaded or not IN_GAME or not UpgradeConfig then return end
-    local u = UpgradeConfig.getUpgrade(id)
-    if not u then return end
+    local found,u = pcall(function() return UpgradeConfig.getUpgrade(id) end)
+    if not found or not u then return pause("upgrade data") end
     local cur = tonumber(LocalPlayer:GetAttribute("Upgrade"..id)) or 0
     local previous=permanentPurchaseAttempts[id]
     if previous and cur~=previous.level then
         if cur>previous.level then logUpgradeConfirmation("Permanent",id,previous,cur) end
         permanentPurchaseAttempts[id]=nil
     end
-    local max = UpgradeConfig:getMaxLevel(u)
+    local validMax,max = pcall(function() return UpgradeConfig:getMaxLevel(u) end)
+    if not validMax or type(max)~="number" or max<0 or max%1~=0 then return pause("level limit") end
     if cur >= max then return end
-    local price = UpgradeConfig:getPrice(u, cur)
+    local validPrice,price = pcall(function() return UpgradeConfig:getPrice(u, cur) end)
+    if not validPrice or type(price)~="number" or not (price>=0 and price<math.huge) then return pause("price") end
     if price and getGems() >= price then
         local now = os.clock()
         local pending = permanentPurchaseAttempts[id]
@@ -1372,7 +1379,7 @@ task.spawn(function()
                     ((State.AutoHandInNeedle or State.AutoFarmWins or (State.AutoFarmHay and State.HayFarmCleared)) and LocalPlayer:GetAttribute("NeedleOwned") == true and "hand-in pending" or "needle exposed")
                 print("[Priority] NEEDLE FIRST: " .. reason .. "; AFK/UI clicks suspended")
             else
-                print("[Priority] Needle phase ended; AFK farming resumed")
+                print("[Priority] Needle priority off. Ownership and round completion are tracked separately.")
             end
         end
     end
@@ -5131,7 +5138,7 @@ do
                 _G.__BEYY_CH1_DIAG_EVENT("NEEDLE_RESULT",
                     "success="..tostring(success).." HayId="..tostring(needleId)..
                     " clicks="..clicks.." elapsed="..string.format("%.2f",elapsed)..
-                    " reason="..tostring(failureReason))
+                    " reason="..(success and "pickup succeeded" or tostring(failureReason)))
             end
             if success then
                 print(string.format("[Needle] Picked up HayId=%s in %.2fs (%d clicks)",
@@ -5355,11 +5362,12 @@ do
     end
     local function reset(reason)
         if handin.firstAt>0 then
-            trace("HANDIN_CONFIRMED",string.format(
+            trace("HANDIN_RESET",string.format(
                 "%s elapsed=%.3fs requests=%d corrections=%d",
                 reason,os.clock()-handin.firstAt,handin.requests,handin.corrections))
         end
         handin.ownedAt=0
+        handin.manual=false
         handin.firstAt=0
         handin.lastAt=-math.huge
         handin.nextAt=0
@@ -5374,6 +5382,19 @@ do
     end
     local function attempt(source)
         if not valid() or needlePickupActive then return end
+        -- A local send cannot establish that the round completed.
+        if handin.manual then return end
+        if handin.requests>=8 and os.clock()-handin.lastAt<1 then return end
+        if handin.firstAt>0 and (handin.requests>=8 or os.clock()-handin.firstAt>=3) then
+            handin.manual=true
+            local message="Hand-in unconfirmed. Click the Farmer manually."
+            warn("[BeyyHub] "..message)
+            trace("HANDIN_WAIT",message)
+            pcall(function()
+                game:GetService("StarterGui"):SetCore("SendNotification",{Title="BeyyHub",Text=message,Duration=8})
+            end)
+            return
+        end
         local t=os.clock()
         if handin.ownedAt==0 then
             handin.ownedAt=t
